@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Estoque — Renato ERP</title>
+  <link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+<div id="toast"></div>
+<div id="del-confirm">
+  <p style="font-size:.8rem;font-weight:800;color:white;margin-bottom:4px">Remover produto?</p>
+  <p style="font-size:.75rem;color:rgba(255,255,255,0.5);margin-bottom:12px" id="del-name"></p>
+  <div style="display:flex;gap:8px">
+    <button onclick="cancelDelete()" style="flex:1;padding:8px;border:1px solid rgba(255,255,255,0.15);border-radius:8px;background:none;color:rgba(255,255,255,0.5);cursor:pointer;font-family:'Inter',sans-serif;font-weight:700;font-size:.75rem">Cancelar</button>
+    <button onclick="confirmDelete()" style="flex:1;padding:8px;border:none;border-radius:8px;background:#e11d48;color:white;cursor:pointer;font-family:'Inter',sans-serif;font-weight:800;font-size:.75rem">Remover</button>
+  </div>
+</div>
+
+<div id="sidebar-mount"></div>
+<div class="main">
+<div class="page page-content">
+
+  <div class="page-header">
+    <div>
+      <h1 style="display:flex;align-items:center;gap:10px">
+        <svg width="28" height="28" fill="none" stroke="#2563eb" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
+        Estoque de Produtos
+      </h1>
+      <p>Gestão de inventário e lucratividade</p>
+    </div>
+    <button class="btn btn-primary" onclick="openModal()">
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      Novo Produto
+    </button>
+  </div>
+
+  <div class="table-wrap">
+    <div class="overflow-x-auto">
+      <table id="products-table">
+        <thead><tr>
+          <th>Nome do Produto</th>
+          <th style="text-align:center">Disponibilidade</th>
+          <th style="text-align:right">Custo Unit.</th>
+          <th style="text-align:right">Preço Venda</th>
+          <th style="text-align:center">Margem</th>
+          <th style="text-align:center">Ações</th>
+        </tr></thead>
+        <tbody id="products-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+<div id="preview-mount"></div>
+
+<!-- MODAL -->
+<div id="modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <button onclick="closeModal()" style="position:absolute;top:24px;right:24px;background:none;border:none;cursor:pointer;color:#94a3b8"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    <h2 id="modal-title">
+      <svg width="24" height="24" fill="none" stroke="#2563eb" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
+      Novo Produto
+    </h2>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="input-group"><label class="input-label">Descrição do Item</label><input id="f-nome" class="input" placeholder="Ex: Camiseta Oversized Preta"></div>
+      <div class="grid-2">
+        <div class="input-group"><label class="input-label">Custo (R$)</label><input id="f-custo" class="input" placeholder="0,00"></div>
+        <div class="input-group"><label class="input-label">Venda (R$)</label><input id="f-venda" class="input" placeholder="0,00"></div>
+      </div>
+      <div class="grid-2">
+        <div class="input-group"><label class="input-label">Estoque Atual</label><input id="f-estoque" type="number" class="input" placeholder="0"></div>
+        <div class="input-group"><label class="input-label">Qtd. Mínima</label><input id="f-minimo" type="number" class="input" placeholder="0"></div>
+      </div>
+      <button id="save-btn" onclick="salvarProduto()" style="width:100%;background:#2563eb;color:white;border:none;border-radius:16px;padding:16px;font-size:.8rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 20px rgba(37,99,235,0.3);margin-top:8px;font-family:'Inter',sans-serif;transition:all .2s">
+        Finalizar Cadastro
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script>
+document.getElementById('sidebar-mount').innerHTML = renderSidebar('estoque');
+document.getElementById('preview-mount').innerHTML = renderPreviewBanner();
+
+let produtos = JSON.parse(JSON.stringify(PRODUTOS));
+let editId = null;
+
+function renderTable() {
+  document.getElementById('products-body').innerHTML = produtos.filter(p => p.ativo).map(p => {
+    const margin = p.custo_unitario > 0 ? ((p.preco_venda - p.custo_unitario) / p.custo_unitario * 100).toFixed(0) : 0;
+    const low = p.estoque_atual <= p.estoque_minimo;
+    return `<tr>
+      <td>
+        <p style="font-weight:700;color:#0f172a">${escHtml(p.nome)}</p>
+        <p style="font-size:.65rem;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-top:2px">ID: ${p.id.slice(0,8)}</p>
+      </td>
+      <td style="text-align:center">
+        <span class="badge ${low ? 'badge-red' : 'badge-green'}">${p.estoque_atual} / ${p.estoque_minimo} ${low ? '• REPOR' : '• OK'}</span>
+      </td>
+      <td style="text-align:right;color:#64748b;font-weight:500">${fmtBRL(p.custo_unitario)}</td>
+      <td style="text-align:right;font-weight:800;color:#0f172a">${fmtBRL(p.preco_venda)}</td>
+      <td style="text-align:center">
+        <span style="color:#059669;font-weight:800;display:flex;align-items:center;justify-content:center;gap:4px">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          ${margin}%
+        </span>
+      </td>
+      <td style="text-align:center">
+        <div style="display:flex;justify-content:center;gap:6px">
+          <button class="btn btn-ghost btn-icon" onclick="editarProduto('${p.id}')" title="Editar">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          </button>
+          <button class="btn btn-ghost btn-icon" onclick="removerProduto('${p.id}','${escHtml(p.nome)}')" title="Remover" style="color:#94a3b8">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+          </button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="6" style="text-align:center;padding:60px;color:#94a3b8;font-weight:600;font-style:italic">Nenhum produto em estoque.</td></tr>`;
+}
+
+function openModal(id) {
+  editId = id || null;
+  const p = id ? produtos.find(x => x.id === id) : null;
+  document.getElementById('modal-title').querySelector('span, text, &')
+  document.getElementById('f-nome').value = p ? p.nome : '';
+  document.getElementById('f-custo').value = p ? p.custo_unitario.toString().replace('.',',') : '';
+  document.getElementById('f-venda').value = p ? p.preco_venda.toString().replace('.',',') : '';
+  document.getElementById('f-estoque').value = p ? p.estoque_atual : '';
+  document.getElementById('f-minimo').value = p ? p.estoque_minimo : '';
+  const btn = document.getElementById('save-btn');
+  btn.textContent = p ? 'Salvar Alterações' : 'Finalizar Cadastro';
+  btn.style.background = p ? '#f59e0b' : '#2563eb';
+  btn.style.boxShadow = p ? '0 8px 20px rgba(245,158,11,0.3)' : '0 8px 20px rgba(37,99,235,0.3)';
+  document.getElementById('modal').style.display = 'flex';
+  document.getElementById('f-nome').focus();
+}
+function closeModal() { document.getElementById('modal').style.display = 'none'; editId = null; }
+function editarProduto(id) { openModal(id); }
+
+function salvarProduto() {
+  const nome = document.getElementById('f-nome').value.trim();
+  if (!nome) { showToast('Nome é obrigatório', 'error'); return; }
+  const custo = parseFloat(document.getElementById('f-custo').value.replace(',','.')) || 0;
+  const venda = parseFloat(document.getElementById('f-venda').value.replace(',','.')) || 0;
+  const est   = parseInt(document.getElementById('f-estoque').value) || 0;
+  const min   = parseInt(document.getElementById('f-minimo').value) || 0;
+
+  if (editId) {
+    const p = produtos.find(x => x.id === editId);
+    Object.assign(p, { nome, custo_unitario: custo, preco_venda: venda, estoque_atual: est, estoque_minimo: min });
+    showToast(`${nome} atualizado!`);
+  } else {
+    produtos.push({ id: 'p' + Date.now(), nome, preco_venda: venda, custo_unitario: custo, estoque_atual: est, estoque_minimo: min, ativo: true });
+    showToast(`${nome} cadastrado!`);
+  }
+  closeModal();
+  renderTable();
+}
+
+function removerProduto(id, nome) {
+  askDelete(`"${nome}" será desativado`, () => {
+    const p = produtos.find(x => x.id === id);
+    if (p) { p.ativo = false; renderTable(); showToast('Produto removido'); }
+  });
+}
+
+document.getElementById('modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+renderTable();
+</script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cobranças — Renato ERP</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .filter-tabs { display: flex; background: white; padding: 6px; border-radius: 16px; border: 1px solid #f1f5f9; gap: 4px; }
+    .filter-tab { flex: 1; padding: 8px 14px; border-radius: 10px; font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; border: none; cursor: pointer; transition: all .2s; background: none; color: #94a3b8; font-family: 'Inter', sans-serif; white-space: nowrap; }
+    .filter-tab.todos.active { background: #0f172a; color: white; }
+    .filter-tab.pendente.active { background: #f59e0b; color: white; }
+    .filter-tab.pago.active { background: #10b981; color: white; }
+    .date-group { position: relative; }
+    .date-group .date-label { position: absolute; top: -8px; left: 10px; background: #f8fafc; padding: 0 6px; font-size: .6rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; z-index: 1; }
+    @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.7} }
+      #filters-row > div:first-child { grid-column: span 1; }
+    }
+
+  </style>
+</head>
+<body>
+<div id="toast"></div>
+<div id="sidebar-mount"></div>
+<div class="main">
+<div class="page page-content">
+
+  <div class="page-header" style="align-items:flex-start">
+    <div>
+      <h1>Cobranças</h1>
+      <p>Controle de parcelamentos em dinheiro</p>
+    </div>
+    <div id="alert-badges" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+    <div class="filter-tabs">
+      <button class="filter-tab todos active" onclick="setFilter('TODOS',this)">Todas</button>
+      <button class="filter-tab pendente" onclick="setFilter('PENDENTE',this)">Pendentes</button>
+      <button class="filter-tab pago" onclick="setFilter('PAGO',this)">Pagas</button>
+    </div>
+  </div>
+
+  <!-- FILTERS -->
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:16px" id="filters-row">
+    <div style="position:relative;grid-column:span 2">
+      <svg style="position:absolute;left:18px;top:50%;transform:translateY(-50%);color:#94a3b8" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input id="busca" type="text" class="input" style="padding-left:50px" placeholder="Buscar cliente nas cobranças..." oninput="renderTable()">
+    </div>
+    <div class="date-group">
+      <span class="date-label">De:</span>
+      <input id="data-ini" type="date" class="input" oninput="renderTable()">
+    </div>
+    <div class="date-group">
+      <span class="date-label">Até:</span>
+      <input id="data-fim" type="date" class="input" oninput="renderTable()">
+    </div>
+  </div>
+  <button id="clear-btn" onclick="clearFilters()" style="display:none;align-items:center;gap:6px;color:#e11d48;font-weight:800;font-size:.7rem;text-transform:uppercase;background:none;border:none;cursor:pointer;margin-bottom:16px;font-family:'Inter',sans-serif">
+    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    Limpar Filtros
+  </button>
+
+  <div class="table-wrap">
+    <div class="overflow-x-auto">
+      <table>
+        <thead><tr>
+          <th>Cliente / Vencimento</th>
+          <th style="text-align:center">Parcela</th>
+          <th style="text-align:right">Valor Parcela</th>
+          <th style="text-align:center">Status / Ação</th>
+        </tr></thead>
+        <tbody id="cob-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+<div id="preview-mount"></div>
+
+<script src="shared.js"></script>
+<script>
+document.getElementById('sidebar-mount').innerHTML = renderSidebar('cobrancas');
+document.getElementById('preview-mount').innerHTML = renderPreviewBanner();
+
+let cobrancas = JSON.parse(JSON.stringify(COBRANCAS));
+let filtroStatus = 'TODOS';
+const hoje = '2026-03-08';
+
+function renderAlerts() {
+  const atrasadas = cobrancas.filter(c => c.data_vencimento < hoje && c.status === 'PENDENTE');
+  const hojeArr   = cobrancas.filter(c => c.data_vencimento === hoje && c.status === 'PENDENTE');
+  let html = '';
+  if (atrasadas.length > 0) html += `
+    <div style="display:flex;align-items:center;gap:10px;background:#fff1f2;border:1px solid #fecdd3;border-radius:14px;padding:12px 16px;animation:pulse 2s infinite">
+      <svg width="20" height="20" fill="none" stroke="#e11d48" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <div><p style="font-size:.6rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#9f1239">Urgente!</p><p style="font-size:.8rem;font-weight:700;color:#be123c">${atrasadas.length} em atraso.</p></div>
+    </div>`;
+  if (hojeArr.length > 0) html += `
+    <div style="display:flex;align-items:center;gap:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:12px 16px">
+      <svg width="20" height="20" fill="none" stroke="#d97706" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <div><p style="font-size:.6rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#92400e">Atenção!</p><p style="font-size:.8rem;font-weight:700;color:#b45309">${hojeArr.length} vencem hoje.</p></div>
+    </div>`;
+  document.getElementById('alert-badges').innerHTML = html;
+}
+
+function setFilter(f, btn) {
+  filtroStatus = f;
+  document.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTable();
+}
+
+function clearFilters() {
+  document.getElementById('busca').value = '';
+  document.getElementById('data-ini').value = '';
+  document.getElementById('data-fim').value = '';
+  renderTable();
+}
+
+function renderTable() {
+  const busca = document.getElementById('busca').value.toLowerCase();
+  const ini   = document.getElementById('data-ini').value;
+  const fim   = document.getElementById('data-fim').value;
+  const hasFilter = busca || ini || fim;
+  document.getElementById('clear-btn').style.display = hasFilter ? 'flex' : 'none';
+
+  const filtered = cobrancas.filter(c => {
+    const matchBusca  = c.cliente_nome.toLowerCase().includes(busca);
+    const matchStatus = filtroStatus === 'TODOS' ? true : c.status === filtroStatus;
+    const matchData   = (!ini || c.data_vencimento >= ini) && (!fim || c.data_vencimento <= fim);
+    return matchBusca && matchStatus && matchData;
+  });
+
+  document.getElementById('cob-body').innerHTML = filtered.map(c => {
+    const atrasado = c.data_vencimento < hoje && c.status === 'PENDENTE';
+    let btnCls, btnStyle, btnLabel, btnIcon;
+    if (c.status === 'PAGO') {
+      btnCls = 'badge-green'; btnLabel = 'Pago';
+      btnIcon = `<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+    } else if (atrasado) {
+      btnCls = 'badge-red'; btnLabel = 'Atrasado';
+      btnIcon = `<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
+    } else {
+      btnCls = 'badge-amber'; btnLabel = 'Pendente';
+      btnIcon = `<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+    }
+    const iconSwap = `<svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>`;
+    return `<tr ${atrasado && c.status!=='PAGO' ? 'style="animation:pulse 2s infinite"' : ''}>
+      <td>
+        <div style="display:flex;align-items:center;gap:12px">
+          <div style="width:38px;height:38px;border-radius:50%;background:${atrasado?'#fff1f2':'#f1f5f9'};color:${atrasado?'#e11d48':'#94a3b8'};display:flex;align-items:center;justify-content:center;flex-shrink:0">
+            <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+          <div>
+            <p style="font-weight:700;color:#0f172a">${escHtml(c.cliente_nome)}</p>
+            <p style="font-size:.65rem;color:${atrasado?'#e11d48':'#94a3b8'};font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px">
+              <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              Vence em: ${fmtDate(c.data_vencimento)}
+              ${atrasado ? '<span style="background:#e11d48;color:white;font-size:.6rem;padding:1px 5px;border-radius:4px;margin-left:4px">ATRASADO</span>' : ''}
+            </p>
+          </div>
+        </div>
+      </td>
+      <td style="text-align:center">
+        <span class="badge badge-slate">${c.parcela_numero} / ${c.parcela_total}</span>
+      </td>
+      <td style="text-align:right;font-weight:800;color:#0f172a">${fmtBRL(c.valor_parcela)}</td>
+      <td style="text-align:center">
+        <button onclick="toggleCob('${c.id}')" class="badge ${btnCls}" style="cursor:pointer;border:none;font-family:'Inter',sans-serif;padding:8px 14px;gap:6px">
+          ${btnIcon} ${btnLabel} ${iconSwap}
+        </button>
+      </td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="4" style="text-align:center;padding:60px;color:#94a3b8;font-weight:600;font-style:italic">Nenhuma cobrança encontrada.</td></tr>`;
+}
+
+function toggleCob(id) {
+  const c = cobrancas.find(x => x.id === id);
+  if (!c) return;
+  c.status = c.status === 'PAGO' ? 'PENDENTE' : 'PAGO';
+  renderTable();
+  renderAlerts();
+  showToast(`Parcela marcada como ${c.status}`, c.status === 'PAGO' ? 'success' : 'info');
+}
+
+renderAlerts();
+renderTable();
+</script>
+</body>
+</html>
